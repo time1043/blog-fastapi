@@ -1,0 +1,74 @@
+from sqlalchemy import Column, Integer, String, DateTime, ForeignKey, Table
+from sqlalchemy.orm import relationship
+from .database import Base
+from datetime import datetime, timezone
+
+
+# --- Association Table for Many-to-Many: User follows User ---
+Follow = Table(
+    "follows",
+    Base.metadata,
+    Column("follower_id", Integer, ForeignKey("users.id"), primary_key=True),
+    Column("followee_id", Integer, ForeignKey("users.id"), primary_key=True),
+)
+
+
+# --- User Model ---
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True, index=True)
+    username = Column(String(50), unique=True, index=True, nullable=False)
+    email = Column(String(255), unique=True, index=True, nullable=False)
+    hashed_password = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=datetime.now(timezone.utc))
+
+    # Relationships
+    posts = relationship("Post", back_populates="owner")
+    followers = relationship(
+        "User",
+        secondary=Follow,
+        primaryjoin=id == Follow.c.followee_id,
+        secondaryjoin=id == Follow.c.follower_id,
+        backref="following",
+    )
+
+
+# --- Post Model ---
+class Post(Base):
+    __tablename__ = "posts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    content = Column(String(280), nullable=False)  # Twitter-like limit
+    timestamp = Column(DateTime, default=datetime.now(timezone.utc))
+    owner_id = Column(Integer, ForeignKey("users.id"))
+
+    # Relationships
+    owner = relationship("User", back_populates="posts")
+    likes = relationship("Like", back_populates="post")
+    retweets = relationship("Retweet", back_populates="post")
+
+
+# --- Like Model (Association between User and Post) ---
+class Like(Base):
+    __tablename__ = "likes"
+
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    post_id = Column(Integer, ForeignKey("posts.id"), primary_key=True)
+
+    # Relationships
+    user = relationship("User")
+    post = relationship("Post", back_populates="likes")
+
+
+# --- Retweet Model (Also an association, but with timestamp) ---
+class Retweet(Base):
+    __tablename__ = "retweets"
+
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    post_id = Column(Integer, ForeignKey("posts.id"), primary_key=True)
+    timestamp = Column(DateTime, default=datetime.now(timezone.utc))
+
+    # Relationships
+    user = relationship("User")
+    post = relationship("Post", back_populates="retweets")
